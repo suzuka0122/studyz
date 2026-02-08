@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StudyVine MVP</title>
+<style>
+body{font-family:sans-serif;background:#f0fdf4;color:#064e3b;margin:0}
+header{padding:14px;font-size:20px;text-align:center;background:#bbf7d0}
+nav{display:flex}
+nav button{flex:1;padding:12px;background:#dcfce7;border:none;color:#065f46}
+.container{padding:16px}
+.card{background:white;border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 4px 10px rgba(0,0,0,0.08)}
+button{padding:12px 18px;border:none;border-radius:12px;background:#22c55e;color:white;font-size:16px}
+button.stop{background:#ef4444}
+.fatigue button{margin:6px;background:#d1fae5;color:#065f46}
+.hidden{display:none}
+.page{display:none}
+.page.active{display:block}
+</style>
+</head>
+<body>
+<header>StudyVine</header>
+<nav>
+<button onclick="showPage('study')">勉強</button>
+<button onclick="showPage('board')">掲示板</button>
+<button onclick="showPage('rank')">ランキング</button>
+</nav>
+
+<div id="study" class="page active container">
+<div class="card">
+<h2>名前</h2>
+<input id="username" placeholder="名前を入力" style="width:100%;padding:10px;border-radius:10px;border:1px solid #a7f3d0" />
+<button onclick="saveName()">保存</button>
+</div>
+<div class="card">
+<h2>勉強タイマー</h2>
+<div id="time">00:00:00</div>
+<button id="start">開始</button>
+<button id="stop" class="stop hidden">終了</button>
+</div>
+
+<div class="card hidden" id="fatigueCard">
+<h2>疲労度</h2>
+<div class="fatigue">
+<button onclick="finish(1.2)">😊 元気</button>
+<button onclick="finish(1.0)">😐 普通</button>
+<button onclick="finish(0.8)">😵 疲れた</button>
+</div>
+</div>
+
+<div class="card">
+<h2>ステータス</h2>
+<div id="today">今日: 0h</div>
+<div id="streak">連続: 0日</div>
+<div id="score">集中度: 0</div>
+</div>
+</div>
+
+<div id="board" class="page container">
+<div class="card">
+<h2>掲示板</h2>
+<textarea id="postText" placeholder="今日の感想・質問を書く" style="width:100%;height:80px;border-radius:12px"></textarea><br>
+<button onclick="addPost()">投稿</button>
+<div id="posts"></div>
+</div>
+</div>
+
+<div id="rank" class="page container">
+<div class="card"><h2>集中力ランキング</h2><div id="ranking"></div></div>
+</div>
+
+<script>
+function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');loadRanking();}
+
+function saveName(){localStorage.setItem('username',document.getElementById('username').value);}
+
+let startTime=null,interval=null,elapsed=0;
+const timeEl=document.getElementById('time');
+const startBtn=document.getElementById('start');
+const stopBtn=document.getElementById('stop');
+const fatigueCard=document.getElementById('fatigueCard');
+
+function format(t){let h=Math.floor(t/3600),m=Math.floor((t%3600)/60),s=t%60;return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+startBtn.onclick=()=>{startTime=Date.now();startBtn.classList.add('hidden');stopBtn.classList.remove('hidden');interval=setInterval(()=>{elapsed=Math.floor((Date.now()-startTime)/1000);timeEl.textContent=format(elapsed);},1000);}
+stopBtn.onclick=()=>{clearInterval(interval);fatigueCard.classList.remove('hidden');}
+
+function finish(mult){let hours=elapsed/3600;let score=hours*mult;let data=JSON.parse(localStorage.getItem('study')||'{"time":0,"score":0,"streak":0,"last":null}');let today=new Date().toDateString();if(data.last!==today){data.streak++;}data.last=today;data.time+=hours;data.score+=score;localStorage.setItem('study',JSON.stringify(data));
+
+let users=JSON.parse(localStorage.getItem('users')||'[]');let name=localStorage.getItem('username')||'名無し';let u=users.find(x=>x.name===name);if(!u){u={name:name,score:0};users.push(u);}u.score+=score;localStorage.setItem('users',JSON.stringify(users));
+location.reload();}
+
+function load(){let data=JSON.parse(localStorage.getItem('study')||'{"time":0,"score":0,"streak":0}');document.getElementById('today').textContent=`今日: ${data.time.toFixed(2)}h`;document.getElementById('streak').textContent=`連続: ${data.streak}日`;document.getElementById('score').textContent=`集中度: ${data.score.toFixed(2)}`;}load();
+
+function loadPosts(){const box=document.getElementById('posts');let posts=JSON.parse(localStorage.getItem('posts')||'[]');box.innerHTML='';posts.forEach((p,i)=>{let div=document.createElement('div');div.className='card';div.innerHTML=`<b>${p.text}</b><div id='c${i}'></div><input placeholder='コメント' id='ci${i}'/><button onclick='addComment(${i})'>送信</button>`;p.comments.forEach(c=>{let d=document.createElement('div');d.textContent='- '+c;div.querySelector('#c'+i).appendChild(d);});box.appendChild(div);});}
+function addPost(){let txt=document.getElementById('postText').value.trim();if(!txt)return;let posts=JSON.parse(localStorage.getItem('posts')||'[]');posts.unshift({text:txt,comments:[]});localStorage.setItem('posts',JSON.stringify(posts));document.getElementById('postText').value='';loadPosts();}
+function addComment(i){let inp=document.getElementById('ci'+i);let posts=JSON.parse(localStorage.getItem('posts')||'[]');posts[i].comments.push(inp.value);localStorage.setItem('posts',JSON.stringify(posts));loadPosts();}
+loadPosts();
+
+function loadRanking(){let box=document.getElementById('ranking');if(!box)return;let users=JSON.parse(localStorage.getItem('users')||'[]');users.sort((a,b)=>b.score-a.score);box.innerHTML='';users.forEach((u,i)=>{let d=document.createElement('div');d.textContent=`${i+1}位 ${u.name} : ${u.score.toFixed(2)}`;box.appendChild(d);});}
+</script>
+</body>
+</html>
